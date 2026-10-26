@@ -102,7 +102,7 @@ export class OrganizationsService {
     return this.toDto(org);
   }
 
-  async remove(orgId: string, dto: DeleteOrganizationDto, actorId: string): Promise<void> {
+  async remove(orgId: string, dto: DeleteOrganizationDto, _actorId: string): Promise<void> {
     const org = await this.prisma.organization.findUnique({
       where: { id: orgId },
       select: { slug: true },

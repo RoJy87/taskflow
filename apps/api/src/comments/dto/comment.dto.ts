@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString, MaxLength, Min, Length } from 'class-validator';
+import { IsInt, IsOptional, IsString, Min, Length } from 'class-validator';
 
 export class CreateCommentDto {
   /** Markdown; упоминания — @localpart или @email. */

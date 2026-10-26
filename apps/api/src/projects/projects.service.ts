@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { DEFAULT_STATUSES, StatusCategory } from '@taskflow/shared';
+import { DEFAULT_STATUSES } from '@taskflow/shared';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AppException } from '../common/errors/app-exception';
 import { pageArgs, paginated } from '../common/dto/pagination.dto';
@@ -11,8 +11,7 @@ import {
   ReorderStatusesDto,
   UpdateLabelDto,
   UpdateProjectDto,
-  UpdateStatusDto,
-} from './dto/project.dto';
+  UpdateStatusDto } from './dto/project.dto';
 
 export interface ProjectWorkflow {
   blockedTransitions: Array<{ from: string; to: string }>;
@@ -27,8 +26,7 @@ export class ProjectsService {
     const key = dto.key ?? (await this.deriveKey(orgId, dto.name));
     const exists = await this.prisma.project.findUnique({
       where: { orgId_key: { orgId, key } },
-      select: { id: true },
-    });
+      select: { id: true } });
     if (exists) throw AppException.conflict(`Project key ${key} is already used in this organization`);
 
     const project = await this.prisma.$transaction(async (tx) => {
@@ -41,9 +39,7 @@ export class ProjectsService {
           color: dto.color ?? '#6366f1',
           icon: dto.icon ?? null,
           createdById: actorId,
-          workflow: { blockedTransitions: [], requireSubtasksDone: true },
-        },
-      });
+          workflow: { blockedTransitions: [], requireSubtasksDone: true } } });
       await tx.projectCounter.create({ data: { projectId: created.id, lastNumber: 0 } });
       for (const status of DEFAULT_STATUSES) {
         await tx.status.create({
@@ -53,9 +49,7 @@ export class ProjectsService {
             color: status.color,
             category: status.category,
             position: status.position,
-            isDefault: status.name === 'Todo',
-          },
-        });
+            isDefault: status.name === 'Todo' } });
       }
       return created;
     });
@@ -72,8 +66,7 @@ export class ProjectsService {
         orderBy: [{ isArchived: 'asc' }, { updatedAt: 'desc' }],
         skip,
         take,
-        include: { _count: { select: { tasks: { where: { isArchived: false } } } } },
-      }),
+        include: { _count: { select: { tasks: { where: { isArchived: false } } } } } }),
       this.prisma.project.count({ where }),
     ]);
     return paginated(
@@ -87,23 +80,20 @@ export class ProjectsService {
   async get(projectId: string) {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
-      include: { _count: { select: { tasks: { where: { isArchived: false } }, sprints: true } } },
-    });
+      include: { _count: { select: { tasks: { where: { isArchived: false } }, sprints: true } } } });
     if (!project) throw AppException.notFound('Project');
     return {
       ...this.toDto(project),
       taskCount: project._count.tasks,
       sprintCount: project._count.sprints,
-      workflow: project.workflow as unknown as ProjectWorkflow,
-    };
+      workflow: project.workflow as unknown as ProjectWorkflow };
   }
 
   async update(projectId: string, dto: UpdateProjectDto) {
     if (dto.workflow) {
       const statuses = await this.prisma.status.findMany({
         where: { projectId },
-        select: { id: true },
-      });
+        select: { id: true } });
       const ids = new Set(statuses.map((s) => s.id));
       for (const transition of dto.workflow.blockedTransitions ?? []) {
         if (!ids.has(transition.from) || !ids.has(transition.to)) {
@@ -119,9 +109,7 @@ export class ProjectsService {
         ...(dto.color !== undefined ? { color: dto.color } : {}),
         ...(dto.icon !== undefined ? { icon: dto.icon } : {}),
         ...(dto.isArchived !== undefined ? { isArchived: dto.isArchived } : {}),
-        ...(dto.workflow !== undefined ? { workflow: dto.workflow as unknown as Prisma.InputJsonValue } : {}),
-      },
-    });
+        ...(dto.workflow !== undefined ? { workflow: dto.workflow as unknown as Prisma.InputJsonValue } : {}) } });
     return this.toDto(project);
   }
 
@@ -140,26 +128,21 @@ export class ProjectsService {
         color: true,
         category: true,
         position: true,
-        isDefault: true,
-      },
-    });
+        isDefault: true } });
   }
 
   async createStatus(projectId: string, dto: CreateStatusDto) {
     const last = await this.prisma.status.findFirst({
       where: { projectId },
       orderBy: { position: 'desc' },
-      select: { position: true },
-    });
+      select: { position: true } });
     const status = await this.prisma.status.create({
       data: {
         projectId,
         name: dto.name.trim(),
         color: dto.color ?? '#94a3b8',
         category: dto.category,
-        position: dto.position ?? (last?.position ?? 0) + 1,
-      },
-    });
+        position: dto.position ?? (last?.position ?? 0) + 1 } });
     return status;
   }
 
@@ -170,8 +153,7 @@ export class ProjectsService {
       // При переводе статуса в DONE у существующих задач нужно проставить completedAt
       await this.prisma.task.updateMany({
         where: { statusId, completedAt: null },
-        data: { completedAt: new Date() },
-      });
+        data: { completedAt: new Date() } });
     }
     return this.prisma.status.update({
       where: { id: statusId },
@@ -179,9 +161,7 @@ export class ProjectsService {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(dto.color !== undefined ? { color: dto.color } : {}),
         ...(dto.category !== undefined ? { category: dto.category } : {}),
-        ...(dto.position !== undefined ? { position: dto.position } : {}),
-      },
-    });
+        ...(dto.position !== undefined ? { position: dto.position } : {}) } });
   }
 
   async removeStatus(projectId: string, statusId: string, moveToStatusId?: string): Promise<void> {
@@ -200,28 +180,23 @@ export class ProjectsService {
       }
       const target = await this.prisma.status.findFirst({
         where: { id: moveToStatusId, projectId },
-        select: { id: true, category: true },
-      });
+        select: { id: true, category: true } });
       if (!target) throw AppException.badRequest('moveToStatusId does not belong to this project');
       await this.prisma.task.updateMany({
         where: { statusId },
         data: {
           statusId: target.id,
-          ...(target.category === 'DONE' ? { completedAt: new Date() } : {}),
-        },
-      });
+          ...(target.category === 'DONE' ? { completedAt: new Date() } : {}) } });
     }
 
     const fallback = await this.prisma.status.findFirst({
       where: { projectId, id: { not: statusId } },
       orderBy: { position: 'asc' },
-      select: { id: true },
-    });
+      select: { id: true } });
     await this.prisma.$transaction([
       this.prisma.status.updateMany({
         where: { projectId, isDefault: true, id: statusId },
-        data: { isDefault: false },
-      }),
+        data: { isDefault: false } }),
       this.prisma.status.delete({ where: { id: statusId } }),
     ]);
     if (status.isDefault && fallback) {
@@ -232,8 +207,7 @@ export class ProjectsService {
   async reorderStatuses(projectId: string, dto: ReorderStatusesDto) {
     const statuses = await this.prisma.status.findMany({
       where: { projectId },
-      select: { id: true },
-    });
+      select: { id: true } });
     const owned = new Set(statuses.map((s) => s.id));
     if (dto.ids.length !== owned.size || dto.ids.some((id) => !owned.has(id))) {
       throw AppException.badRequest('ids must contain exactly all statuses of the project');
@@ -250,15 +224,13 @@ export class ProjectsService {
     return this.prisma.label.findMany({
       where: { orgId },
       orderBy: { name: 'asc' },
-      select: { id: true, orgId: true, name: true, color: true, _count: { select: { tasks: true } } },
-    });
+      select: { id: true, orgId: true, name: true, color: true, _count: { select: { tasks: true } } } });
   }
 
   async createLabel(orgId: string, dto: CreateLabelDto) {
     return this.prisma.label.create({
       data: { orgId, name: dto.name.trim(), color: dto.color ?? '#64748b' },
-      select: { id: true, orgId: true, name: true, color: true },
-    });
+      select: { id: true, orgId: true, name: true, color: true } });
   }
 
   async updateLabel(orgId: string, labelId: string, dto: UpdateLabelDto) {
@@ -268,10 +240,8 @@ export class ProjectsService {
       where: { id: labelId },
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.color !== undefined ? { color: dto.color } : {}),
-      },
-      select: { id: true, orgId: true, name: true, color: true },
-    });
+        ...(dto.color !== undefined ? { color: dto.color } : {}) },
+      select: { id: true, orgId: true, name: true, color: true } });
   }
 
   async removeLabel(orgId: string, labelId: string): Promise<void> {
@@ -292,8 +262,7 @@ export class ProjectsService {
     for (let i = 2; i < 100; i += 1) {
       const exists = await this.prisma.project.findUnique({
         where: { orgId_key: { orgId, key: candidate } },
-        select: { id: true },
-      });
+        select: { id: true } });
       if (!exists) return candidate;
       candidate = `${base.slice(0, 4)}${i}`.slice(0, 6);
     }
@@ -322,7 +291,6 @@ export class ProjectsService {
       icon: project.icon,
       isArchived: project.isArchived,
       createdAt: project.createdAt.toISOString(),
-      updatedAt: project.updatedAt.toISOString(),
-    };
+      updatedAt: project.updatedAt.toISOString() };
   }
 }

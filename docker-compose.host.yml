@@ -1,13 +1,14 @@
 # Override для окружений, где ядро не поддерживает veth (bridge-сеть Docker
 # падает с "failed to add the host <=> veth pair interfaces").
 #
-# На хосте Simon: загружено ядро 7.2.9, а модули установлены для 7.2.11
+# На машине Simon: загружено ядро 7.2.9, модули установлены для 7.2.11
 # (/lib/modules/7.2.9-arch1-1 отсутствует) → модуль veth недоступен, bridge
-# не поднимается. Host networking работает, поэтому здесь все сервисы идут
-# в сеть хоста и общаются через localhost.
+# не поднимается. Host networking работает, поэтому сервисы идут в сеть хоста
+# и общаются через localhost.
 #
 # Использование:
-#   docker compose -f docker-compose.yml -f docker-compose.host.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml up -d --build
+# Веб: http://localhost:8081, API: http://localhost:3000
 
 services:
   postgres:
@@ -23,19 +24,14 @@ services:
     network_mode: host
     ports: !override []
     environment:
-      DATABASE_URL: postgresql://taskflow:taskflow@127.0.0.1:5432/taskflow?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-taskflow}:${POSTGRES_PASSWORD:-taskflow}@127.0.0.1:5432/${POSTGRES_DB:-taskflow}?schema=public
       REDIS_URL: redis://127.0.0.1:6379
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: "1025"
-  worker:
-    network_mode: host
-    environment:
-      DATABASE_URL: postgresql://taskflow:taskflow@127.0.0.1:5432/taskflow?schema=public
-      REDIS_URL: redis://127.0.0.1:6379
-      SMTP_HOST: 127.0.0.1
-      SMTP_PORT: "1025"
+      WEB_ORIGIN: http://localhost:8081
   web:
     network_mode: host
     ports: !override []
     environment:
       API_UPSTREAM: http://127.0.0.1:3000
+      LISTEN_PORT: "8081"

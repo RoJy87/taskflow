@@ -160,6 +160,8 @@ export class AttachmentsService {
 }
 
 function sanitizeFilename(name: string): string {
+  // Управляющие символы в имени файла опасны для заголовков и ФС — вырезаем осознанно
+  // eslint-disable-next-line no-control-regex
   const base = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim();
   return (base || 'file').slice(0, 200);
 }

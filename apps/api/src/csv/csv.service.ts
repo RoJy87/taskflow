@@ -8,7 +8,6 @@ import { JsonLogger } from '../common/logging/json-logger';
 import { buildTaskFilters } from '../tasks/task-query.builder';
 import { TaskListQuery } from '../tasks/dto/task.dto';
 import { parseQuery } from '../search/query-parser';
-import { buildTaskFilters as buildFiltersFromQuery } from '../tasks/task-query.builder';
 
 export const CSV_COLUMNS = [
   'key',
@@ -45,7 +44,7 @@ export class CsvService {
   /** Экспорт задач организации (или одного проекта) в CSV с учётом фильтров. */
   async exportTasks(orgId: string, projectId: string | undefined, rawQuery: Record<string, unknown>): Promise<string> {
     let where: Prisma.TaskWhereInput;
-    let projectKeyMap = new Map<string, string>();
+    const projectKeyMap = new Map<string, string>();
 
     if (projectId) {
       const project = await this.prisma.project.findFirst({

@@ -11,10 +11,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { OrgRole } from '@taskflow/shared';
 import { ProjectGuard, TaskGuard } from '../common/access/scope.guards';
 import { PermissionsGuard } from '../common/access/permissions.guard';
-import { AuthUser, CurrentUser, OrgCtx, RequirePermission } from '../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, RequirePermission } from '../common/auth/auth.decorators';
 import { PaginationQuery } from '../common/dto/pagination.dto';
 import { TasksService } from './tasks.service';
 import { AddLinkDto, CreateTaskDto, MoveTaskDto, TaskListQuery, UpdateTaskDto } from './dto/task.dto';

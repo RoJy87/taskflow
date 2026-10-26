@@ -8,6 +8,7 @@ coverage/
 .DS_Store
 apps/web/dist/
 apps/api/uploads/
+apps/api/uploads-test/
 test-results/
 playwright-report/
 .turbo/

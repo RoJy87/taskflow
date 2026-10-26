@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-10-26T10:42:46.886Z",
+  "tasks": 10000,
+  "iterations": 25,
+  "node": "v26.12.1",
+  "endpoints": [
+    {
+      "name": "list first page (50)",
+      "path": "/projects/55dc4ae6-61b8-4b05-be74-2672b0292119/tasks?page=1&pageSize=50",
+      "p50Ms": 20.9,
+      "p95Ms": 21.8,
+      "maxMs": 22,
+      "payloadKb": 58
+    },
+    {
+      "name": "list page 100 (50)",
+      "path": "/projects/55dc4ae6-61b8-4b05-be74-2672b0292119/tasks?page=100&pageSize=50",
+      "p50Ms": 36.3,
+      "p95Ms": 39.5,
+      "maxMs": 40,
+      "payloadKb": 59
+    },
+    {
+      "name": "list filtered (priority+assignee)",
+      "path": "/projects/55dc4ae6-61b8-4b05-be74-2672b0292119/tasks?priority=HIGH&assigneeId=me&pageSize=50",
+      "p50Ms": 15.1,
+      "p95Ms": 18.1,
+      "maxMs": 23,
+      "payloadKb": 58
+    },
+    {
+      "name": "board (all columns, cap 3000)",
+      "path": "/projects/55dc4ae6-61b8-4b05-be74-2672b0292119/board",
+      "p50Ms": 162,
+      "p95Ms": 170.3,
+      "maxMs": 173,
+      "payloadKb": 1879
+    },
+    {
+      "name": "search FTS",
+      "path": "/organizations/7c4c9f92-49d4-4d89-b285-303b57935def/search?q=status%3Aopen%20webhook%20sprint",
+      "p50Ms": 13,
+      "p95Ms": 16.3,
+      "maxMs": 17,
+      "payloadKb": 7
+    },
+    {
+      "name": "report by status",
+      "path": "/organizations/7c4c9f92-49d4-4d89-b285-303b57935def/reports/tasks-by-status?projectId=55dc4ae6-61b8-4b05-be74-2672b0292119",
+      "p50Ms": 4.3,
+      "p95Ms": 5.9,
+      "maxMs": 6,
+      "payloadKb": 1
+    },
+    {
+      "name": "reports cycle time",
+      "path": "/organizations/7c4c9f92-49d4-4d89-b285-303b57935def/reports/cycle-time?projectId=55dc4ae6-61b8-4b05-be74-2672b0292119",
+      "p50Ms": 4.6,
+      "p95Ms": 5.1,
+      "maxMs": 6,
+      "payloadKb": 0
+    },
+    {
+      "name": "dashboard summary",
+      "path": "/organizations/7c4c9f92-49d4-4d89-b285-303b57935def/reports/summary?projectId=55dc4ae6-61b8-4b05-be74-2672b0292119",
+      "p50Ms": 4.4,
+      "p95Ms": 5.5,
+      "maxMs": 6,
+      "payloadKb": 0
+    }
+  ]
+}

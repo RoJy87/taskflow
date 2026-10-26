@@ -85,7 +85,9 @@ export class RealtimeGateway
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.redis.subscriber.unsubscribe(REALTIME_CHANNEL).catch(() => undefined);
+    // Гейтвей может уничтожаться раньше Redis-сервиса (порядок хуков),
+    // поэтому не полагаемся на то, что клиент ещё жив.
+    await this.redis?.subscriber?.unsubscribe(REALTIME_CHANNEL).catch(() => undefined);
   }
 
   async handleConnection(socket: Socket): Promise<void> {

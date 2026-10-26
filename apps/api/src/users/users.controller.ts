@@ -1,4 +1,4 @@
-import { Controller, Get, Delete, Patch, Body, Param, Req, HttpCode } from '@nestjs/common';
+import { Controller, Get, Delete, Patch, Body, Param, HttpCode } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../common/auth/auth.decorators';
 import { AuthService } from '../auth/auth.service';
@@ -34,16 +34,14 @@ export class UsersController {
     const memberships = await this.prisma.orgMember.findMany({
       where: { userId: user.id },
       include: { org: { select: { id: true, name: true, slug: true, createdAt: true } } },
-      orderBy: { createdAt: 'asc' },
-    });
+      orderBy: { createdAt: 'asc' } });
     return memberships.map((m) => ({
       id: m.org.id,
       name: m.org.name,
       slug: m.org.slug,
       role: m.role,
       memberCount: undefined,
-      createdAt: m.org.createdAt.toISOString(),
-    }));
+      createdAt: m.org.createdAt.toISOString() }));
   }
 
   @Get('me/sessions')
@@ -61,8 +59,7 @@ export class UsersController {
   ): Promise<void> {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      select: { userId: true },
-    });
+      select: { userId: true } });
     if (!session || session.userId !== user.id) throw AppException.notFound('Session');
     await this.tokens.revokeSession(sessionId);
   }

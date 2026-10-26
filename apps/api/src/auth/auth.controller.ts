@@ -1,33 +1,12 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Patch,
-  Post,
-  Req,
-  Res,
-  UnauthorizedException,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
-import { Public, AuthUser, CurrentUser, ScopedRequest } from '../common/auth/auth.decorators';
+import { Public, AuthUser, CurrentUser } from '../common/auth/auth.decorators';
 import { AppException } from '../common/errors/app-exception';
 import { RateLimit, RateLimitGuard } from '../common/access/rate-limit.guard';
 import { AuthService } from './auth.service';
 import { TokenService } from './token.service';
-import {
-  ChangePasswordDto,
-  ForgotPasswordDto,
-  LoginDto,
-  RefreshDto,
-  RegisterDto,
-  ResetPasswordDto,
-  UpdateProfileDto,
-} from './dto/auth.dto';
+import { ChangePasswordDto, ForgotPasswordDto, LoginDto, RefreshDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
 
 const REFRESH_COOKIE = 'tf_refresh';
 
@@ -41,7 +20,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(RateLimitGuard)
-  @RateLimit({ points: 10, windowSec: 3600, message: 'Слишком много попыток регистрации. Попробуйте позже.' })
+  @RateLimit({ points: 10, windowSec: 3600, message: 'Too many sign-up attempts. Try again later.' })
   @Post('register')
   @ApiOperation({ summary: 'Регистрация нового пользователя' })
   async register(
@@ -54,8 +33,7 @@ export class AuthController {
     return {
       accessToken: result.tokens.accessToken,
       expiresIn: result.tokens.expiresIn,
-      user: result.user,
-    };
+      user: result.user };
   }
 
   @Public()
@@ -64,8 +42,7 @@ export class AuthController {
     points: 20,
     windowSec: 300,
     keyBy: 'ip+email',
-    message: 'Слишком много попыток входа. Попробуйте через 5 минут.',
-  })
+    message: 'Too many sign-in attempts. Try again in 5 minutes.' })
   @Post('login')
   @HttpCode(200)
   @ApiOperation({ summary: 'Вход по email и паролю' })
@@ -79,8 +56,7 @@ export class AuthController {
     return {
       accessToken: result.tokens.accessToken,
       expiresIn: result.tokens.expiresIn,
-      user: result.user,
-    };
+      user: result.user };
   }
 
   @Public()
@@ -106,8 +82,7 @@ export class AuthController {
       return {
         accessToken: result.tokens.accessToken,
         expiresIn: result.tokens.expiresIn,
-        user: result.user,
-      };
+        user: result.user };
     } catch (error) {
       this.clearRefreshCookie(res);
       throw error;
@@ -142,7 +117,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(RateLimitGuard)
-  @RateLimit({ points: 5, windowSec: 900, message: 'Слишком много запросов на сброс пароля.' })
+  @RateLimit({ points: 5, windowSec: 900, message: 'Too many password reset requests.' })
   @Post('forgot-password')
   @HttpCode(204)
   @ApiOperation({ summary: 'Запрос ссылки на сброс пароля (письмо в Mailpit)' })
@@ -178,8 +153,7 @@ export class AuthController {
       sameSite: 'lax',
       secure: process.env.COOKIE_SECURE === 'true',
       path: '/api/v1/auth',
-      maxAge: this.tokens.refreshCookieMaxAge * 1000,
-    });
+      maxAge: this.tokens.refreshCookieMaxAge * 1000 });
   }
 
   private clearRefreshCookie(res: Response): void {

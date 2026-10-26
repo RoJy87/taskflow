@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { AppException } from '../common/errors/app-exception';
 import { parseQuery, QueryFilter } from './query-parser';
 
 const PRIORITIES = new Set(['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT']);
@@ -217,14 +216,11 @@ export class SearchService {
   }
 }
 
-/** Экранирует HTML в подсветке и оставляет маркеры [[[ ]]] для рендера в <mark>. */
+/**
+ * Экранирует HTML в подсветке. Маркеры `[[[` / `]]]` не содержат символов,
+ * которые нужно экранировать, поэтому спокойно проходят в ответ — фронтенд
+ * сам рисует <mark>, без dangerouslySetInnerHTML.
+ */
 function sanitizeHeadline(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\[\[\[/g, '\u0001')
-    .replace(/\]\]\]/g, '\u0002')
-    .replace(/\u0001/g, '[[[')
-    .replace(/\u0002/g, ']]]');
+  return input.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

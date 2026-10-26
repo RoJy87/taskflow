@@ -33,7 +33,7 @@ export class HealthController {
   }> {
     const checks: Record<string, { status: string; latencyMs?: number; error?: string }> = {};
 
-    let dbStart = Date.now();
+    const dbStart = Date.now();
     try {
       await this.prisma.$queryRaw`SELECT 1`;
       checks.database = { status: 'up', latencyMs: Date.now() - dbStart };
