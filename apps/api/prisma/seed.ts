@@ -3,13 +3,19 @@
  * проект TF с настройками workflow, метки, спринты, задачи, комментарии.
  *
  * Запуск: pnpm --filter @taskflow/api prisma:seed
- * Идемпотентен: организация со slug "acme" пересоздаётся.
+ *
+ * Безопасен при параллельных запусках и рестартах:
+ *  - берёт advisory lock в PostgreSQL (два контейнера не пересеются);
+ *  - пользователей создаёт через upsert (существующих не трогает);
+ *  - если организация acme уже есть — выходит, ничего не удаляя.
+ *    Пересоздать демо-данные: SEED_FORCE=true.
  */
 import { PrismaClient, TaskPriority } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { generateKeyBetween } from 'fractional-indexing';
 
 const prisma = new PrismaClient();
+const LOCK_KEY = 927_421;
 
 const STATUSES = [
   { name: 'Backlog', color: '#94a3b8', category: 'TODO', position: 0 },
@@ -64,42 +70,62 @@ const TASK_TITLES = [
 ];
 
 async function main(): Promise<void> {
+  await prisma.$executeRaw`SELECT pg_advisory_lock(${LOCK_KEY})`;
+  try {
+    await seed();
+  } finally {
+    await prisma.$executeRaw`SELECT pg_advisory_unlock(${LOCK_KEY})`;
+  }
+}
+
+async function seed(): Promise<void> {
   const password = (value: string) => bcrypt.hash(value, 12);
 
-  console.log('Cleaning previous demo org...');
-  await prisma.organization.deleteMany({ where: { slug: 'acme' } });
-  await prisma.user.deleteMany({
-    where: { email: { in: ['owner@taskflow.dev', 'admin@taskflow.dev', 'member@taskflow.dev', 'viewer@taskflow.dev'] } },
-  });
+  const existing = await prisma.organization.findUnique({ where: { slug: 'acme' }, select: { id: true } });
+  if (existing && process.env.SEED_FORCE !== 'true') {
+    console.log('Demo organization "acme" already exists — skipping seed (SEED_FORCE=true to recreate).');
+    return;
+  }
+  if (existing && process.env.SEED_FORCE === 'true') {
+    console.log('SEED_FORCE=true — removing previous demo organization...');
+    await prisma.organization.deleteMany({ where: { slug: 'acme' } });
+  }
 
-  console.log('Creating users...');
-  const [owner, admin, member, viewer] = await Promise.all([
-    prisma.user.create({
-      data: { email: 'owner@taskflow.dev', name: 'Olivia Owner', passwordHash: await password('OwnerPass123') },
-    }),
-    prisma.user.create({
-      data: { email: 'admin@taskflow.dev', name: 'Adam Admin', passwordHash: await password('AdminPass123') },
-    }),
-    prisma.user.create({
-      data: { email: 'member@taskflow.dev', name: 'Mia Member', passwordHash: await password('MemberPass123') },
-    }),
-    prisma.user.create({
-      data: { email: 'viewer@taskflow.dev', name: 'Victor Viewer', passwordHash: await password('ViewerPass123') },
-    }),
-  ]);
+  console.log('Creating users (upsert)...');
+  const users: Array<{ email: string; name: string; password: string }> = [
+    { email: 'owner@taskflow.dev', name: 'Olivia Owner', password: 'OwnerPass123' },
+    { email: 'admin@taskflow.dev', name: 'Adam Admin', password: 'AdminPass123' },
+    { email: 'member@taskflow.dev', name: 'Mia Member', password: 'MemberPass123' },
+    { email: 'viewer@taskflow.dev', name: 'Victor Viewer', password: 'ViewerPass123' },
+  ];
+  const created = [];
+  for (const user of users) {
+    created.push(
+      await prisma.user.upsert({
+        where: { email: user.email },
+        update: {}, // существующего пользователя не трогаем (пароль/имя сохраняются)
+        create: { email: user.email, name: user.name, passwordHash: await password(user.password) },
+      }),
+    );
+  }
+  const [owner, admin, member, viewer] = created;
 
   console.log('Creating organization...');
   const org = await prisma.organization.create({
     data: { name: 'Acme Inc', slug: 'acme', createdById: owner.id },
   });
-  await prisma.orgMember.createMany({
-    data: [
-      { orgId: org.id, userId: owner.id, role: 'OWNER' },
-      { orgId: org.id, userId: admin.id, role: 'ADMIN' },
-      { orgId: org.id, userId: member.id, role: 'MEMBER' },
-      { orgId: org.id, userId: viewer.id, role: 'VIEWER' },
-    ],
-  });
+  for (const [user, role] of [
+    [owner, 'OWNER'],
+    [admin, 'ADMIN'],
+    [member, 'MEMBER'],
+    [viewer, 'VIEWER'],
+  ] as const) {
+    await prisma.orgMember.upsert({
+      where: { orgId_userId: { orgId: org.id, userId: user.id } },
+      update: { role },
+      create: { orgId: org.id, userId: user.id, role },
+    });
+  }
 
   console.log('Creating project...');
   const project = await prisma.project.create({
@@ -301,7 +327,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((error) => {
-    console.error(error);
+    console.error('[seed] failed:', error);
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());

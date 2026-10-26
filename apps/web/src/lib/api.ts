@@ -92,11 +92,25 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
   if (!response.ok) {
     const body = data as ApiErrorBody | null;
+    // Сервер присылает поле+сообщения в details. Без этого пользователь видел
+    // только "Request validation failed" и не понимал, что именно не так.
+    let message = body?.error?.message ?? `Request failed with status ${response.status}`;
+    const details = body?.error?.details;
+    if (Array.isArray(details) && details.length) {
+      const parts = details
+        .map((item) => {
+          const entry = item as { field?: string; messages?: string[] };
+          if (!entry?.messages?.length) return null;
+          return entry.field ? `${entry.field}: ${entry.messages.join(', ')}` : entry.messages.join(', ');
+        })
+        .filter(Boolean);
+      if (parts.length) message = parts.join('; ');
+    }
     const error = new ApiError(
       response.status,
       body?.error?.code ?? 'UNKNOWN',
-      body?.error?.message ?? `Request failed with status ${response.status}`,
-      body?.error?.details,
+      message,
+      details,
       body?.error?.requestId,
     );
     if (response.status === 401 && !path.startsWith('/auth/')) onUnauthorized?.();

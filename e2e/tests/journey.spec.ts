@@ -30,6 +30,32 @@ test.describe('core user journey', () => {
     await expect(page.getByTestId('column-In Progress').getByTestId('card-DND-1')).toBeVisible({ timeout: 10_000 });
   });
 
+
+  test('creates a project with a cyrillic name and no key', async ({ page }) => {
+    await register(page);
+    await createOrganization(page, `Кириллица ${Date.now()}`);
+
+    await page.getByRole('button', { name: 'New project' }).click();
+    await page.getByPlaceholder('Website').fill('Мобильное приложение');
+    // кириллица в ключе недопустима — поле должно её отфильтровать
+    await page.getByPlaceholder('WEB', { exact: true }).fill('МОБ');
+    await expect(page.getByPlaceholder('WEB', { exact: true })).toHaveValue('');
+    // пустой ключ — сервер сгенерирует сам
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'New task' })).toBeVisible();
+    await expect(page.getByText('Мобильное приложение').first()).toBeVisible();
+  });
+
+  test('shows the concrete validation reason instead of a generic error', async ({ page }) => {
+    await register(page);
+    await createOrganization(page, `Validation ${Date.now()}`);
+    await page.getByRole('button', { name: 'New project' }).click();
+    await page.getByPlaceholder('Website').fill('Valid name');
+    await page.getByPlaceholder('WEB', { exact: true }).fill('A');
+    await expect(page.getByText(/Key must be 2–6 latin letters/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+  });
+
   test('register → organization → project → task → board → list → search', async ({ page }) => {
     await register(page);
     await createOrganization(page, `Journey ${Date.now()}`);

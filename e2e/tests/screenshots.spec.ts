@@ -7,10 +7,25 @@ import { call, loginApi } from './api';
  */
 test('capture demo screenshots', async ({ page }) => {
   const session = await loginApi('owner@taskflow.dev', 'OwnerPass123');
-  const organizations = await call<Array<{ id: string }>>('/users/me/organizations', { token: session.token });
-  const orgId = organizations[0].id;
-  const projects = await call<{ items: Array<{ id: string }> }>(`/organizations/${orgId}/projects`, { token: session.token });
-  const projectId = projects.items[0].id;
+  const organizations = await call<Array<{ id: string; name: string }>>('/users/me/organizations', { token: session.token });
+
+  // Демо-скриншоты снимаем с организации, где реально есть задачи (Acme из seed),
+  // а не с первой по порядку — пользователь мог создать свою пустую организацию.
+  let orgId = organizations[0].id;
+  let projectId = '';
+  for (const org of organizations) {
+    const projects = await call<{ items: Array<{ id: string; taskCount?: number }> }>(`/organizations/${org.id}/projects`, {
+      token: session.token,
+    });
+    const withTasks = projects.items.find((project) => (project.taskCount ?? 0) > 0);
+    if (withTasks) {
+      orgId = org.id;
+      projectId = withTasks.id;
+      break;
+    }
+  }
+  if (!projectId) throw new Error('no project with tasks found; run the seed first');
+
   const tasks = await call<{ items: Array<{ id: string }> }>(`/projects/${projectId}/tasks?pageSize=1`, { token: session.token });
   const taskId = tasks.items[0].id;
 

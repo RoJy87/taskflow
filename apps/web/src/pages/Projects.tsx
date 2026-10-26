@@ -21,6 +21,9 @@ export function ProjectsPage() {
 
   const projects = useQuery({ queryKey: ['projects', orgId], queryFn: () => queries.projects(orgId!), enabled: Boolean(orgId) });
 
+  const nameTooShort = form.name.trim().length < 2;
+  const keyInvalid = form.key.length > 0 && !/^[A-Z][A-Z0-9]{1,5}$/.test(form.key);
+
   const create = useMutation({
     mutationFn: () =>
       api<Project>(`/organizations/${orgId}/projects`, {
@@ -91,19 +94,41 @@ export function ProjectsPage() {
             create.mutate();
           }}
         >
-          <Field label="Name">
-            <Input required minLength={2} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Website" />
+          <Field label="Name" hint={nameTooShort ? 'At least 2 characters' : undefined}>
+            <Input
+              required
+              minLength={2}
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+              placeholder="Website"
+            />
           </Field>
-          <Field label="Key" hint="2–6 uppercase letters used for task numbers, e.g. WEB-1. Generated from the name if empty.">
-            <Input value={form.key} onChange={(event) => setForm({ ...form, key: event.target.value.toUpperCase() })} placeholder="WEB" maxLength={6} />
+          <Field
+            label="Key"
+            hint={
+              keyInvalid
+                ? 'Key must be 2–6 latin letters/digits and start with a letter (e.g. WEB, TF2)'
+                : 'Used for task numbers: WEB-1, WEB-2… Leave empty to generate automatically.'
+            }
+          >
+            <Input
+              value={form.key}
+              onChange={(event) =>
+                // Кириллица и прочие символы в ключ не попадают — иначе сервер вернёт 400
+                setForm({ ...form, key: event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) })
+              }
+              placeholder="WEB"
+              maxLength={6}
+              className={keyInvalid ? 'border-red-500/60' : undefined}
+            />
           </Field>
           <Field label="Description">
             <Input value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="What is this project about?" />
           </Field>
-          {create.error ? <p className="mb-3 text-xs text-red-400">{(create.error as Error).message}</p> : null}
+          {create.error ? <p className="mb-3 rounded-md bg-red-500/10 px-2 py-1.5 text-xs text-red-400">{(create.error as Error).message}</p> : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={create.isPending}>Create</Button>
+            <Button type="submit" disabled={create.isPending || nameTooShort || keyInvalid}>Create</Button>
           </div>
         </form>
       </Modal>
