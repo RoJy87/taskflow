@@ -1,0 +1,41 @@
+# Override для окружений, где ядро не поддерживает veth (bridge-сеть Docker
+# падает с "failed to add the host <=> veth pair interfaces").
+#
+# На хосте Simon: загружено ядро 7.2.9, а модули установлены для 7.2.11
+# (/lib/modules/7.2.9-arch1-1 отсутствует) → модуль veth недоступен, bridge
+# не поднимается. Host networking работает, поэтому здесь все сервисы идут
+# в сеть хоста и общаются через localhost.
+#
+# Использование:
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml up -d
+
+services:
+  postgres:
+    network_mode: host
+    ports: !override []
+  redis:
+    network_mode: host
+    ports: !override []
+  mailpit:
+    network_mode: host
+    ports: !override []
+  api:
+    network_mode: host
+    ports: !override []
+    environment:
+      DATABASE_URL: postgresql://taskflow:taskflow@127.0.0.1:5432/taskflow?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "1025"
+  worker:
+    network_mode: host
+    environment:
+      DATABASE_URL: postgresql://taskflow:taskflow@127.0.0.1:5432/taskflow?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "1025"
+  web:
+    network_mode: host
+    ports: !override []
+    environment:
+      API_UPSTREAM: http://127.0.0.1:3000

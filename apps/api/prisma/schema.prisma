@@ -1,0 +1,597 @@
+// Taskflow — схема данных
+// PostgreSQL 16. Полный список индексов и ограничений здесь; FTS-колонки и
+// частичные индексы добавляются в миграции вручную (Prisma их не описывает).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum TaskPriority {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum StatusCategory {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELED
+}
+
+enum TaskLinkType {
+  BLOCKS
+  BLOCKED_BY
+  RELATES_TO
+  DUPLICATES
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_UPDATED
+  COMMENT_MENTION
+  COMMENT_ON_WATCHED
+  SPRINT_STARTED
+  SPRINT_COMPLETED
+  INVITATION
+  ROLE_CHANGED
+}
+
+enum ActivityType {
+  CREATED
+  UPDATED
+  STATUS_CHANGED
+  ASSIGNED
+  PRIORITY_CHANGED
+  DUE_DATE_CHANGED
+  ESTIMATE_CHANGED
+  TITLE_CHANGED
+  DESCRIPTION_CHANGED
+  PARENT_CHANGED
+  SPRINT_CHANGED
+  LABEL_ADDED
+  LABEL_REMOVED
+  LINK_ADDED
+  LINK_REMOVED
+  ATTACHMENT_ADDED
+  ATTACHMENT_REMOVED
+  COMMENT_ADDED
+  COMMENT_EDITED
+  COMMENT_DELETED
+  MOVED
+  ARCHIVED
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  name            String
+  passwordHash    String
+  avatarUrl       String?
+  timezone        String    @default("UTC")
+  locale          String    @default("en")
+  isActive        Boolean   @default(true)
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sessions          Session[]
+  passwordResets    PasswordResetToken[]
+  memberships       OrgMember[]
+  ownedOrgs         Organization[]        @relation("OrgCreator")
+  invitationsSent   Invitation[]          @relation("InvitedBy")
+  invitationsUsed   Invitation[]          @relation("AcceptedBy")
+  authoredTasks     Task[]                @relation("TaskAuthor")
+  assignedTasks     Task[]                @relation("TaskAssignee")
+  comments          Comment[]
+  attachments       Attachment[]
+  activities        TaskActivity[]
+  watchedTasks      TaskWatcher[]
+  notifications     Notification[]
+  notificationPrefs NotificationPreference[]
+  apiTokens         ApiToken[]
+  webhooks          Webhook[]
+  savedFilters      SavedFilter[]
+  projectsCreated   Project[]             @relation("ProjectCreator")
+  sprintsCreated    Sprint[]              @relation("SprintCreator")
+  taskLinks         TaskLink[]            @relation("LinkCreator")
+  auditLogs         OrgAuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Organization {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  createdById String   @db.Uuid
+  settings    Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy    User           @relation("OrgCreator", fields: [createdById], references: [id])
+  members      OrgMember[]
+  invitations  Invitation[]
+  projects     Project[]
+  labels       Label[]
+  webhooks     Webhook[]
+  notifications Notification[]
+  auditLogs    OrgAuditLog[]
+  savedFilters SavedFilter[]
+
+  @@map("organizations")
+}
+
+model OrgMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @db.Uuid
+  userId    String   @db.Uuid
+  role      OrgRole  @default(MEMBER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId])
+  @@index([userId])
+  @@map("org_members")
+}
+
+model Invitation {
+  id           String           @id @default(uuid()) @db.Uuid
+  orgId        String           @db.Uuid
+  email        String?
+  role         OrgRole          @default(MEMBER)
+  token        String           @unique
+  status       InvitationStatus @default(PENDING)
+  invitedById  String           @db.Uuid
+  acceptedById String?          @db.Uuid
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  invitedBy  User         @relation("InvitedBy", fields: [invitedById], references: [id])
+  acceptedBy User?        @relation("AcceptedBy", fields: [acceptedById], references: [id])
+
+  @@index([orgId])
+  @@index([email])
+  @@map("invitations")
+}
+
+model Project {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @db.Uuid
+  name        String
+  key         String
+  description String?
+  color       String   @default("#6366f1")
+  icon        String?
+  isArchived  Boolean  @default(false)
+  workflow    Json     @default("{}")
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org       Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdBy User           @relation("ProjectCreator", fields: [createdById], references: [id])
+  counter   ProjectCounter?
+  statuses  Status[]
+  tasks     Task[]
+  sprints   Sprint[]
+  filters   SavedFilter[]
+  webhooks  Webhook[]
+
+  @@unique([orgId, key])
+  @@index([orgId])
+  @@map("projects")
+}
+
+model ProjectCounter {
+  projectId  String @db.Uuid @id
+  lastNumber Int    @default(0)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_counters")
+}
+
+model Status {
+  id        String         @id @default(uuid()) @db.Uuid
+  projectId String         @db.Uuid
+  name      String
+  color     String         @default("#94a3b8")
+  category  StatusCategory @default(TODO)
+  position  Int            @default(0)
+  isDefault Boolean        @default(false)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@unique([projectId, name])
+  @@index([projectId, position])
+  @@map("statuses")
+}
+
+model Label {
+  id     String @id @default(uuid()) @db.Uuid
+  orgId  String @db.Uuid
+  name   String
+  color  String @default("#64748b")
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tasks TaskLabel[]
+
+  @@unique([orgId, name])
+  @@map("labels")
+}
+
+model Task {
+  id          String               @id @default(uuid()) @db.Uuid
+  projectId   String               @db.Uuid
+  number      Int
+  title       String
+  description String?              @db.Text
+  statusId    String               @db.Uuid
+  priority    TaskPriority         @default(NONE)
+  assigneeId  String?              @db.Uuid
+  authorId    String               @db.Uuid
+  parentId    String?              @db.Uuid
+  sprintId    String?              @db.Uuid
+  dueDate     DateTime?
+  estimate    Int?
+  rank        String
+  version     Int                  @default(1)
+  completedAt DateTime?
+  isArchived  Boolean              @default(false)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  // search_vector — generated column, создаётся в миграции
+  searchVector Unsupported("tsvector")?
+
+  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status     Status         @relation(fields: [statusId], references: [id])
+  assignee   User?          @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  author     User           @relation("TaskAuthor", fields: [authorId], references: [id])
+  parent     Task?          @relation("Subtasks", fields: [parentId], references: [id], onDelete: SetNull)
+  subtasks   Task[]         @relation("Subtasks")
+  sprint     Sprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  labels     TaskLabel[]
+  comments   Comment[]
+  attachments Attachment[]
+  activities TaskActivity[]
+  watchers   TaskWatcher[]
+  linksOut   TaskLink[]     @relation("LinkSource")
+  linksIn    TaskLink[]     @relation("LinkTarget")
+  notifications Notification[]
+
+  @@unique([projectId, number])
+  @@index([projectId, number])
+  @@index([projectId, statusId, rank])
+  @@index([projectId, updatedAt])
+  @@index([assigneeId])
+  @@index([sprintId])
+  @@index([parentId])
+  @@index([authorId])
+  @@map("tasks")
+}
+
+model TaskLabel {
+  taskId  String @db.Uuid
+  labelId String @db.Uuid
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+  @@map("task_labels")
+}
+
+model TaskLink {
+  id           String       @id @default(uuid()) @db.Uuid
+  sourceTaskId String       @db.Uuid
+  targetTaskId String       @db.Uuid
+  type         TaskLinkType
+  createdById  String       @db.Uuid
+  createdAt    DateTime     @default(now())
+
+  sourceTask Task @relation("LinkSource", fields: [sourceTaskId], references: [id], onDelete: Cascade)
+  targetTask Task @relation("LinkTarget", fields: [targetTaskId], references: [id], onDelete: Cascade)
+  createdBy  User @relation("LinkCreator", fields: [createdById], references: [id])
+
+  @@unique([sourceTaskId, targetTaskId, type])
+  @@index([targetTaskId])
+  @@map("task_links")
+}
+
+model TaskWatcher {
+  taskId    String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("task_watchers")
+}
+
+model Comment {
+  id        String    @id @default(uuid()) @db.Uuid
+  taskId    String    @db.Uuid
+  authorId  String    @db.Uuid
+  body      String    @db.Text
+  version   Int       @default(1)
+  editedAt  DateTime?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+
+  @@index([taskId, createdAt])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model Attachment {
+  id         String   @id @default(uuid()) @db.Uuid
+  taskId     String   @db.Uuid
+  commentId  String?  @db.Uuid
+  uploaderId String   @db.Uuid
+  filename   String
+  mimeType   String
+  size       Int
+  storageKey String   @unique
+  checksum   String
+  createdAt  DateTime @default(now())
+
+  task     Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  comment  Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  uploader User     @relation(fields: [uploaderId], references: [id])
+
+  @@index([taskId])
+  @@map("attachments")
+}
+
+model TaskActivity {
+  id        String       @id @default(uuid()) @db.Uuid
+  taskId    String       @db.Uuid
+  actorId   String?      @db.Uuid
+  type      ActivityType
+  field     String?
+  oldValue  String?
+  newValue  String?
+  meta      Json?
+  createdAt DateTime     @default(now())
+
+  task  Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@map("task_activities")
+}
+
+model Sprint {
+  id          String       @id @default(uuid()) @db.Uuid
+  projectId   String       @db.Uuid
+  name        String
+  goal        String?
+  status      SprintStatus @default(PLANNED)
+  startDate   DateTime?
+  endDate     DateTime?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdById String       @db.Uuid
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User    @relation("SprintCreator", fields: [createdById], references: [id])
+  tasks     Task[]
+
+  @@index([projectId, status])
+  @@map("sprints")
+}
+
+model SavedFilter {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  orgId     String   @db.Uuid
+  projectId String?  @db.Uuid
+  name      String
+  query     String   @default("")
+  view      String   @default("list")
+  sort      String?
+  groupBy   String?
+  isShared  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([projectId])
+  @@map("saved_filters")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String?
+  orgId     String?          @db.Uuid
+  projectId String?          @db.Uuid
+  taskId    String?          @db.Uuid
+  actorId   String?          @db.Uuid
+  meta      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org   Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  task  Task?         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id     String           @id @default(uuid()) @db.Uuid
+  userId String           @db.Uuid
+  type   NotificationType
+  inApp  Boolean          @default(true)
+  email  Boolean          @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+  @@map("notification_preferences")
+}
+
+model ApiToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  name        String
+  tokenHash   String    @unique
+  prefix      String
+  scopes      String[]  @default(["read", "write"])
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_tokens")
+}
+
+model Webhook {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @db.Uuid
+  projectId   String?  @db.Uuid
+  url         String
+  secret      String
+  events      String[]
+  description String?
+  isActive    Boolean  @default(true)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  org        Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  project    Project?           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy  User               @relation(fields: [createdById], references: [id])
+  deliveries WebhookDelivery[]
+
+  @@index([orgId])
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id           String    @id @default(uuid()) @db.Uuid
+  webhookId    String    @db.Uuid
+  event        String
+  payload      Json
+  statusCode   Int?
+  responseBody String?
+  attempts     Int       @default(0)
+  success      Boolean   @default(false)
+  error        String?
+  durationMs   Int?
+  createdAt    DateTime  @default(now())
+  deliveredAt  DateTime?
+
+  webhook Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+model OrgAuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @db.Uuid
+  actorId   String?  @db.Uuid
+  action    String
+  target    String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  org   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  actor User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
+  @@map("org_audit_logs")
+}
