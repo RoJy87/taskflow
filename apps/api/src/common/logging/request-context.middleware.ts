@@ -22,6 +22,7 @@ export class RequestContextMiddleware implements NestMiddleware {
         res.on('finish', () => {
           const duration = Date.now() - startedAt;
           if (req.originalUrl.startsWith('/health')) return;
+          if (process.env.LOG_REQUESTS === 'false') return;
           process.stdout.write(
             JSON.stringify({
               ts: new Date().toISOString(),

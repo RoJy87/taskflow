@@ -1,0 +1,16 @@
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL =
+  process.env.TEST_DATABASE_URL ?? 'postgresql://taskflow:taskflow@127.0.0.1:5432/taskflow_test?schema=public';
+process.env.REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379/1';
+process.env.JWT_ACCESS_SECRET = 'test-access-secret-0000000000000000000000';
+process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-00000000000000000000';
+process.env.ACCESS_TOKEN_TTL = '900';
+process.env.REFRESH_TOKEN_TTL = '2592000';
+process.env.WEB_ORIGIN = 'http://localhost:5173';
+process.env.SMTP_HOST = '127.0.0.1';
+process.env.SMTP_PORT = '1025';
+process.env.UPLOAD_DIR = './uploads-test';
+process.env.ALLOW_PRIVATE_WEBHOOKS = 'true';
+process.env.LOG_LEVEL = 'error';
+process.env.LOG_REQUESTS = 'false';
+process.env.RATE_LIMIT_FACTOR = '100';

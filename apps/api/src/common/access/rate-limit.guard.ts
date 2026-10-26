@@ -45,9 +45,14 @@ export class RateLimitGuard implements CanActivate {
     const userPart = options.keyBy === 'user' ? (req.user?.id ?? 'anon') : '';
     const key = `rl:${route}:${ip}:${email}:${userPart}`;
 
+    // Множитель нужен интеграционным тестам, которые создают сотни запросов
+    // с одного IP: продовые лимиты при этом не меняются.
+    const factor = Number(process.env.RATE_LIMIT_FACTOR ?? 1) || 1;
+    const limit = Math.max(1, Math.round(options.points * factor));
+
     try {
       const count = await this.redis.incrementWindow(key, options.windowSec);
-      if (count > options.points) {
+      if (count > limit) {
         throw new AppException(
           'RATE_LIMITED',
           options.message ?? `Too many requests. Try again in ${options.windowSec} seconds.`,
