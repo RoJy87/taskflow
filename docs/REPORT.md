@@ -132,8 +132,8 @@ Running 5 tests using 1 worker
   ✓ collaboration › viewer has a read-only UI (1.8s)
   ✓ journey › drag and drop moves a task between columns and persists after reload (2.3s)
   ✓ journey › register → organization → project → task → board → list → search (2.5s)
-  ✓ screenshots › capture demo screenshots (2.2s)
-  5 passed (12.2s)
+  ✓ screenshots › capture demo screenshots (3.3s)
+  5 passed (13.5s)
 ```
 
 Сценарии покрывают: регистрацию и онбординг, создание проекта и задач, открытие задачи,
